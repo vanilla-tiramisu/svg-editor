@@ -1,0 +1,1 @@
+Explorer should display no SVG badge on this text file.

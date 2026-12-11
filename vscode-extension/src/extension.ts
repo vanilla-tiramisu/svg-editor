@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+import { SvgFileDecorationProvider } from './badge/SvgFileDecorationProvider';
 import { SvgOutlineProvider } from './outline/SvgOutlineProvider';
 
 export function activate(context: vscode.ExtensionContext): void {
@@ -10,11 +11,10 @@ export function activate(context: vscode.ExtensionContext): void {
     { scheme: 'file', pattern: '**/*.svg' },
   ];
 
-  const disposable = vscode.languages.registerDocumentSymbolProvider(
-    selector,
-    outlineProvider
+  context.subscriptions.push(
+    vscode.window.registerFileDecorationProvider(new SvgFileDecorationProvider()),
+    vscode.languages.registerDocumentSymbolProvider(selector, outlineProvider)
   );
-  context.subscriptions.push(disposable);
 }
 
 export function deactivate(): void {
