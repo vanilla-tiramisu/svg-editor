@@ -1,7 +1,7 @@
 {
   "name": "svg-outline",
-  "displayName": "SVG Outline (Lab1 Phase 2 - B)",
-  "description": "在 VSCode Outline 视图展示 SVG 元素的嵌套层级，点击节点定位源码。",
+  "displayName": "SVG Explorer and Outline (Lab1 Phase 2)",
+  "description": "在 VSCode Explorer 标记 SVG 文件，并在 Outline 中查看元素层级和定位源码。",
   "version": "0.0.1",
   "publisher": "svg-editor-team",
   "engines": {
@@ -11,6 +11,7 @@
     "Other"
   ],
   "activationEvents": [
+    "onStartupFinished",
     "onLanguage:xml",
     "onLanguage:svg",
     "workspaceContains:**/*.svg"

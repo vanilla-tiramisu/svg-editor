@@ -376,3 +376,38 @@ redo
 ### 6. 当前结论
 
 文档中列出的已知功能缺陷已修复，并有自动回归用例覆盖。模块方向保持不变，类型创建统一到一个工厂，核心编辑、撤销重做、文件往返和两段需求会话均已验证。剩余事项主要是视觉检查、性能评估及后续阶段能力，不能据此宣称任意 SVG 都能无损编辑。
+
+## 五、Phase 2 A.3 VS Code 扩展分析与提交
+
+### VS Code 与扩展的职责
+
+扩展的 `package.json` 声明入口和激活事件。`onStartupFinished` 使用户可以在打开 SVG 编辑器前看到 Explorer 标记。VS Code 调用 `activate(context)`，同一个入口分别通过 `registerFileDecorationProvider` 和 `registerDocumentSymbolProvider` 注册两个 provider，并将返回的注销对象放入 `context.subscriptions`。
+
+| 功能 | VS Code 的职责 | 扩展的职责 |
+| --- | --- | --- |
+| Explorer 标记 | 为可见条目请求装饰，把 Badge 和提示组合到现有标签上 | 根据 URI 后缀和 `workspace.fs.stat` 返回的文件类型决定是否提供 `[]`。装饰只附加到该文件，文件名和内容保持原样。 |
+| Outline | 为打开的 SVG 文本请求文档符号，编辑后重新请求，渲染树并按 `selectionRange` 定位 | 用 `saxes` 从当前文本提取标签名、id、父子关系和源码范围，再把 `OutlineNode` 转成 `DocumentSymbol`。不完整 XML 返回空树。 |
+
+Badge 通过 `activate()` 动态注册。扩展清单负责声明激活时机。参见 [VS Code 文件装饰 API](https://code.visualstudio.com/api/references/vscode-api#FileDecorationProvider) 和 [激活事件](https://code.visualstudio.com/api/references/activation-events#onStartupFinished)。
+
+### 文件装饰与设计模式
+
+| 模式 | 对应关系与调用差别 |
+| --- | --- |
+| Decorator（装饰器） | 经典装饰器与组件实现同一接口，持有组件引用，并在委托调用前后增加行为。这里也保留原有标签并叠加显示信息，具体组合由 VS Code 完成。宿主持有 provider，请求 `FileDecoration` 数据，再渲染原有标签与 Badge。 |
+| Adapter（适配器） | 经典对象适配器实现目标接口，持有一个接口不同的既有对象，并转换后委托调用。这里的宿主契约是 `FileDecorationProvider`，`SvgFileDecorationProvider` 将 URI 和文件类型判断转换为宿主可消费的 `FileDecoration`。它调用公开的 `workspace.fs.stat` 查询类型，直接实现该规则。相较之下，Outline 的 `SvgOutlineProvider` 持有解析器，将 `OutlineNode` 显式转换成宿主要求的 `DocumentSymbol`。 |
+
+### Phase 1 代码复用评估
+
+| 模块 | 取舍 |
+| --- | --- |
+| `src/io/SvgReader.ts` | 复用底层的 `saxes` 及其带位置的解析事件。`SvgReader` 按路径读取并执行领域校验，构建 `Shape`，会跳过未知元素、补全缺失的 id，模型也没有源码位置。Outline 需要读取当前编辑缓冲区，保留所有标签及缺失 id 的状态，另用 `SvgOutlineParser` 提取源码结构和范围。 |
+| `src/model/` | `Shape`、`Group` 等类负责图形的几何属性与编辑行为。Outline 用轻量的 `OutlineNode` 保存名称、子节点和位置，Badge 仅读取文件元数据。 |
+| `SvgDocument.orderedShapes()`、`allDescendants()` 与 `buildTree()` | 借鉴按子节点顺序遍历的思路。现有方法绑定 `Shape`，且 `buildTree()` 生成缩进文本；Outline 在打开和关闭标签事件中用栈构建树，直接保留点击定位所需的源码范围。 |
+
+### 联合核验与交付
+
+- 代码复核检查了注册作用域、生命周期和选区转换。原有 Outline 的文档选择器继续匹配 SVG，本次补充 `onStartupFinished` 支持 Explorer 先于编辑器显示 Badge，两个注册随扩展一起释放。
+- AI 协作复核时，用 VS Code API 核实 Badge 的注册位置，并用真实的 `folder.svg` 目录纠正仅用扩展名判断文件类型的做法。
+- [扩展源码](../vscode-extension/src/extension.ts)、[安装、启动和测试](../vscode-extension/README.md)、[示例 SVG](../vscode-extension/examples/demo.svg)、[第二个示例](../vscode-extension/examples/shapes.svg)。
+- [Explorer 标记](../vscode-extension/screenshots/svg-badge.png)、[Badge 和 Outline 同屏及点击定位](../vscode-extension/screenshots/badge-and-outline.png)、[大纲刷新](../vscode-extension/screenshots/edit-refresh.png)、[不完整 XML](../vscode-extension/screenshots/broken-xml.png)。
