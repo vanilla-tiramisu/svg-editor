@@ -58,9 +58,26 @@ SvgOutlineParser ──► OutlineNode[]（纯数据，不依赖 vscode）
 
 分工 A 的文件标记（`FileDecorationProvider`）在语义上像 Decorator（保留原文件名并叠加 `[]`），在机制上是 Adapter（把 URI/`FileStat` 转成宿主可消费的 `FileDecoration`，组合由 VSCode 完成）。详见 `doc/README.md`「文件装饰与设计模式」。
 
-### 3. 分工 A：文件标记的设计模式（待 A 补充）
+### 3. Explorer 文件标记的设计与验收（分工 A）
 
-<!-- 分工 A：Explorer 文件标记的设计模式与扩展方法分析 -->
+#### 3.1 注册与调用
+
+扩展在 `package.json` 中声明 `onStartupFinished`，让用户只浏览工作区时也能看到标记。VS Code 激活扩展后，`src/extension.ts` 的 `activate(context)` 调用 `vscode.window.registerFileDecorationProvider`，注册 `SvgFileDecorationProvider`，并将注销对象交给 `context.subscriptions` 管理。Badge 和 Outline 共用这个入口。
+
+Explorer 渲染条目时，宿主向 `provideFileDecoration` 传入 URI 和取消令牌。Provider 先做不区分大小写的 `.svg` 后缀判断，再用 `workspace.fs.stat` 检查文件类型。请求取消、读取状态失败或条目不是文件时，返回 `undefined`。符合条件的文件返回带 `[]` 标记的 `FileDecoration`，并将 `propagate` 设为 `false`，避免标记传到父目录。VS Code 负责把装饰渲染到已有标签上，文件名和文件内容保持原样。[Badge 源码](../vscode-extension/src/badge/SvgFileDecorationProvider.ts)
+
+#### 3.2 Decorator 与 Adapter
+
+| 模式 | 与文件标记的关系 |
+| --- | --- |
+| Decorator（装饰器） | 经典装饰器实现与组件相同的接口，持有组件并在委托调用时附加行为。文件标记保留原有标签并附加显示信息，体现了装饰的目的。具体的组合由 VS Code 完成，宿主向 provider 请求装饰数据，然后渲染标签与标记。 |
+| Adapter（适配器） | 经典对象适配器把目标接口上的调用转换后委托给一个接口不同的对象。在这里，`FileDecorationProvider` 是宿主定义的目标接口。`SvgFileDecorationProvider` 通过公开的文件系统 API 获取类型，把 URI 和类型检查的结果转换成宿主识别的 `FileDecoration`。 |
+
+#### 3.3 验收与智能体协作
+
+- 查阅 VS Code API 后，把任务初稿中的清单注册设想落实为 `activate()` 中的 API 注册。实际打开示例工作区，在打开任何 SVG 编辑器之前就能看到标记。
+- 仅凭后缀判断会把 `folder.svg` 目录也标出来，因此加入文件类型检查。扩展宿主测试确认 `demo.svg` 和 `shapes.svg` 返回 `[]`，`notes.txt`、`folder.svg` 目录和缺失文件均无装饰。测试还核对了 SVG 内容在调用前后的字节，以及请求取消后的返回值。[扩展宿主测试](../vscode-extension/src/test/extensionHost.ts) · [Badge 截图](../vscode-extension/screenshots/svg-badge.png)
+- 联合验收时，在同一扩展宿主中打开 `demo.svg`，两个 SVG 文件的标记仍然可见。点击 Outline 的 `rect#start`，编辑器定位到第 4 行。[同屏截图](../vscode-extension/screenshots/badge-and-outline.png) · [安装、启动和测试步骤](../vscode-extension/README.md)
 
 ### 4. 关键设计决策与取舍（分工 B）
 
@@ -88,6 +105,7 @@ SvgOutlineParser ──► OutlineNode[]（纯数据，不依赖 vscode）
 **测试失败时先判断是谁错了**
 有一次 `npm test` 挂了，我第一反应是解析器写错了，准备让它改实现。它先停下来算坐标：`rect` 占第 5 到第 8 列，endChar 应该是 9，而测试里写的是 10——是期望值手算错了，代码没错。
 我让它只改期望、不动实现，并约定一条：测试挂了先确认期望值对不对，别为了过测试去改代码。
+
 
 **让它自查文档、配置和实现是否一致**
 功能做完、截图也拍了之后，我回头看改动，觉得有几处对不上，就让它逐项核对，核对出三处：
